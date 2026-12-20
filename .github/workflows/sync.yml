@@ -1,0 +1,59 @@
+name: Sync stable AENHT release
+on:
+  schedule:
+    - cron: '17 */6 * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/sync.yml'
+      - 'sync.py'
+      - 'test_sync.py'
+permissions:
+  contents: write
+concurrency:
+  group: aenht-source-sync
+  cancel-in-progress: false
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - name: Test manifest generator
+        run: python3 -m unittest -v test_sync.py
+      - name: Fetch and verify upstream stable IPA
+        id: upstream
+        run: python3 sync.py
+      - name: Commit source updates and monthly activity marker
+        id: commit
+        run: |
+          set -euo pipefail
+          if git diff --quiet -- source.json; then
+            echo 'source_changed=false' >> "$GITHUB_OUTPUT"
+          else
+            echo 'source_changed=true' >> "$GITHUB_OUTPUT"
+          fi
+          date -u +%Y-%m > last-checked-month.txt
+          git add source.json last-checked-month.txt
+          if ! git diff --cached --quiet; then
+            git config user.name 'github-actions[bot]'
+            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+            git commit -m 'Sync official stable AENHT release'
+            git push origin HEAD:main
+          fi
+      - name: Publish manifest release
+        env:
+          TAG: ${{ steps.upstream.outputs.tag }}
+          SOURCE_CHANGED: ${{ steps.commit.outputs.source_changed }}
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" --json assets > /tmp/release.json 2>/dev/null; then
+            if [ "$SOURCE_CHANGED" = true ] || ! python3 -c 'import json; assert any(a["name"] == "source.json" for a in json.load(open("/tmp/release.json"))["assets"])'; then
+              gh release upload "$TAG" source.json --clobber
+            fi
+          else
+            gh release create "$TAG" source.json --target "$(git rev-parse HEAD)" --title "AENHT $TAG — AltStore source" --notes "Source manifest tracking official AENHT stable release: https://github.com/AtlanYuey/AENHT/releases/tag/$TAG. The original IPA remains hosted upstream." --latest
+          fi

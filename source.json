@@ -1,0 +1,40 @@
+{
+  "name": "AENHT (Unofficial)",
+  "identifier": "io.github.jdsnyke.aenht-source",
+  "sourceURL": "https://raw.githubusercontent.com/JDsnyke/aenht-altstore-source/main/source.json",
+  "subtitle": "Tracks official stable releases",
+  "description": "An independently maintained AltStore Classic source. IPA files are downloaded directly from the original AENHT GitHub releases. For adults only.",
+  "iconURL": "https://raw.githubusercontent.com/AtlanYuey/AENHT/main/docs/images/icon.png",
+  "website": "https://github.com/JDsnyke/aenht-altstore-source",
+  "nsfw": true,
+  "apps": [
+    {
+      "name": "AENHT",
+      "bundleIdentifier": "com.atlanyuey.ENHentai",
+      "developerName": "AtlanYuey",
+      "localizedDescription": "Native iOS and iPadOS reader. Unofficial source; for adults aged 18 and over only.",
+      "iconURL": "https://raw.githubusercontent.com/AtlanYuey/AENHT/main/docs/images/icon.png",
+      "category": "entertainment",
+      "versions": [
+        {
+          "version": "0.2.5",
+          "buildVersion": "34",
+          "date": "2026-11-29T00:06:21Z",
+          "downloadURL": "https://github.com/AtlanYuey/AENHT/releases/download/v0.2.5/AENHT-0.2.5.ipa",
+          "size": 9757404,
+          "sha256": "6baecb46f8ed68df3d2d090b5553a1f0cc31b5dfa10cdf94e22232201216d916",
+          "minOSVersion": "18.0",
+          "localizedDescription": "Official stable AENHT 0.2.5 release."
+        }
+      ],
+      "appPermissions": {
+        "entitlements": [],
+        "privacy": {
+          "NSFaceIDUsageDescription": "Unlocks the app when App Lock is on.",
+          "NSPhotoLibraryAddUsageDescription": "Saves reader pages to your photo library."
+        }
+      }
+    }
+  ],
+  "news": []
+}
