@@ -204,6 +204,15 @@ def merge_version_history(latest, permissions, previous):
     return [latest] + [history[key] for key in sorted(history, reverse=True)]
 
 
+def upstream_changelog(release, version):
+    """Use the developer's published release notes, not synthetic changelogs."""
+    body = release.get("body")
+    notes = body.replace("\r\n", "\n").replace("\r", "\n").strip() if isinstance(body, str) else ""
+    if not notes:
+        notes = "Official stable AENHT " + version + " release. No changelog was provided upstream."
+    return notes + "\n\nUpstream release: https://github.com/" + UPSTREAM + "/releases/tag/" + release["tag_name"]
+
+
 def build_source(release, asset, metadata, digest, previous=None):
     version, build, min_os, privacy, entitlements = metadata
     if release["tag_name"].removeprefix("v") != version:
@@ -216,7 +225,7 @@ def build_source(release, asset, metadata, digest, previous=None):
         "size": asset["size"],
         "sha256": digest,
         "minOSVersion": min_os,
-        "localizedDescription": "Official stable AENHT " + version + " release.",
+        "localizedDescription": upstream_changelog(release, version),
     }
     permissions = {"entitlements": entitlements, "privacy": privacy}
     versions = merge_version_history(latest, permissions, previous)

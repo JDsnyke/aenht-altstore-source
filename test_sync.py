@@ -114,5 +114,28 @@ class TestUpdater(unittest.TestCase):
         self.assertEqual(newest["apps"][0]["version"], "0.2.10")
 
 
+    def test_upstream_release_notes_and_same_version_edits(self):
+        data = fixture()
+        rel = release(data)
+        rel["body"] = "  ## Fixes\r\n\r\n- Fixed reader navigation.\r\n- 阅读器改进。\r\n"
+        _, asset = choose_asset(rel)
+        metadata = read_bundle_metadata(data)
+        digest = hashlib.sha256(data).hexdigest()
+        first = build_source(rel, asset, metadata, digest)
+        app = first["apps"][0]
+        notes = app["versionDescription"]
+        self.assertEqual(notes, app["versions"][0]["localizedDescription"])
+        self.assertTrue(notes.startswith("## Fixes\n\n- Fixed reader navigation.\n- 阅读器改进。"))
+        self.assertTrue(notes.endswith("/releases/tag/v0.2.5"))
+        rel["body"] = "Updated developer notes."
+        edited = build_source(rel, asset, metadata, digest, first)
+        self.assertEqual(edited["apps"][0]["version"], app["version"])
+        self.assertEqual(edited["apps"][0]["buildVersion"], app["buildVersion"])
+        self.assertTrue(edited["apps"][0]["versionDescription"].startswith("Updated developer notes."))
+        rel["body"] = " \r\n "
+        empty = build_source(rel, asset, metadata, digest, edited)
+        self.assertIn("No changelog was provided upstream", empty["apps"][0]["versionDescription"])
+
+
 if __name__ == "__main__":
     unittest.main()
