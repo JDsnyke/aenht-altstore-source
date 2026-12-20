@@ -28,14 +28,8 @@ jobs:
         id: upstream
         run: python3 sync.py
       - name: Commit source updates and monthly activity marker
-        id: commit
         run: |
           set -euo pipefail
-          if git diff --quiet -- source.json; then
-            echo 'source_changed=false' >> "$GITHUB_OUTPUT"
-          else
-            echo 'source_changed=true' >> "$GITHUB_OUTPUT"
-          fi
           date -u +%Y-%m > last-checked-month.txt
           git add source.json last-checked-month.txt
           if ! git diff --cached --quiet; then
@@ -47,11 +41,14 @@ jobs:
       - name: Publish manifest release
         env:
           TAG: ${{ steps.upstream.outputs.tag }}
-          SOURCE_CHANGED: ${{ steps.commit.outputs.source_changed }}
         run: |
           set -euo pipefail
           if gh release view "$TAG" --json assets > /tmp/release.json 2>/dev/null; then
-            if [ "$SOURCE_CHANGED" = true ] || ! python3 -c 'import json; assert any(a["name"] == "source.json" for a in json.load(open("/tmp/release.json"))["assets"])'; then
+            # Compare actual contents even if source.json was changed in a
+            # regular commit or a prior upload failed after the commit.
+            previous_dir=$(mktemp -d)
+            trap 'rm -rf "$previous_dir"' EXIT
+            if ! gh release download "$TAG" --pattern source.json --dir "$previous_dir" || ! cmp -s source.json "$previous_dir/source.json"; then
               gh release upload "$TAG" source.json --clobber
             fi
           else

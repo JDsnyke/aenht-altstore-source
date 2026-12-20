@@ -1,10 +1,10 @@
 # AENHT AltStore Source (unofficial)
 
-An independently maintained, adults-only AltStore Classic source tracking the official stable [AENHT](https://github.com/AtlanYuey/AENHT) releases. This project is not affiliated with AENHT or AltStore, and it does not repackage or distribute the IPA itself.
+An independently maintained, adults-only RyukSign and AltStore Classic source tracking the official stable [AENHT](https://github.com/AtlanYuey/AENHT) releases. This project is not affiliated with AENHT or AltStore, and it does not repackage or distribute the IPA itself.
 
-## Add to AltStore Classic
+## Add to RyukSign or AltStore Classic
 
-Paste this source URL into AltStore → Browse → Sources → +:
+In RyukSign, open Sources and add the URL below, then refresh. In AltStore Classic, use Browse → Sources → +:
 
 ```
 https://raw.githubusercontent.com/JDsnyke/aenht-altstore-source/main/source.json
@@ -14,9 +14,9 @@ https://raw.githubusercontent.com/JDsnyke/aenht-altstore-source/main/source.json
 
 ## Automatic updates
 
-The GitHub Actions workflow runs every six hours and can be launched manually from Actions. It downloads the original stable IPA, checks the official GitHub SHA-256 and size, extracts the version, bundle identifier, minimum OS, and permissions, and regenerates `source.json` only after validation. Each upstream version gets a GitHub Release with the source JSON attached. The app itself is downloaded directly from upstream; development/prerelease builds are excluded.
+The GitHub Actions workflow runs every six hours and can be launched manually from Actions. It downloads the original stable IPA, checks the official GitHub SHA-256 and size, extracts the version, bundle identifier, minimum OS, and permissions, and regenerates `source.json` only after validation. Each newly detected stable upstream version gets a GitHub Release with the source JSON attached. The source publishes both top-level version metadata and the modern newest-first `versions` array, matching RyukSign's official source format. Versions and build numbers are read from the actual IPA, not guessed. Previously verified compatible versions remain selectable, while each marketing version appears only once; if permissions change, older snapshots remain available in archived GitHub releases. Version/build regressions are rejected. The app itself is downloaded directly from upstream; development/prerelease builds are excluded.
 
-When nothing changes, a monthly activity marker is maintained to reduce the risk of GitHub disabling an inactive scheduled workflow. GitHub schedules are best-effort. Compatible iOS devices can check for new versions from AltStore. Signing and refreshing remain the responsibility of AltStore Classic and the user's Apple account.
+When nothing changes, a monthly activity marker is maintained to reduce the risk of GitHub disabling an inactive scheduled workflow. GitHub schedules are best-effort. RyukSign compares the numeric marketing version (`CFBundleShortVersionString`) when checking for an app update. A same-version rebuild updates its real build number and metadata, but RyukSign may not notify for that build alone. The source never invents a version number. Signing and installing remain the responsibility of the user's signing app and certificate.
 
 ## Attribution
 

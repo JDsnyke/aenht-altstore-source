@@ -5,7 +5,7 @@ import plistlib
 import struct
 import unittest
 import zipfile
-from sync import BUNDLE, build_source, choose_asset, mach_entitlements, read_bundle_metadata
+from sync import BUNDLE, build_source, choose_asset, mach_entitlements, read_bundle_metadata, numeric_version
 
 def fixture(bundle=BUNDLE, profile=False):
     data = io.BytesIO()
@@ -69,6 +69,50 @@ class TestUpdater(unittest.TestCase):
         mh = struct.pack("<IIIIIIII", 0xFEEDFACF, 0x100000c, 0, 2, 1, 16, 0, 0)
         lc = struct.pack("<IIII", 0x1d, 16, 48, len(sig))
         self.assertEqual(mach_entitlements(mh + lc + sig), {"com.apple.developer.siri"})
+
+    def build(self, version, build, previous=None, privacy=None):
+        data = fixture()
+        rel = release(data)
+        rel["tag_name"] = "v" + version
+        asset = rel["assets"][0]
+        asset["name"] = "AENHT-" + version + ".ipa"
+        asset["browser_download_url"] = "https://github.com/AtlanYuey/AENHT/releases/download/v" + version + "/" + asset["name"]
+        meta = (version, build, "18.0", privacy or {}, [])
+        return build_source(rel, asset, meta, hashlib.sha256(data).hexdigest(), previous)
+
+    def test_ryuksign_current_fields_and_history(self):
+        old = self.build("0.2.9", "40")
+        newest = self.build("0.2.10", "41", old)
+        app = newest["apps"][0]
+        self.assertEqual(app["bundleIdentifier"], BUNDLE)
+        self.assertEqual([v["version"] for v in app["versions"]], ["0.2.10", "0.2.9"])
+        current = app["versions"][0]
+        for key, nested in [("version", "version"), ("versionDate", "date"),
+                            ("versionDescription", "localizedDescription"),
+                            ("buildVersion", "buildVersion"), ("downloadURL", "downloadURL"),
+                            ("size", "size"), ("minOSVersion", "minOSVersion")]:
+            self.assertEqual(app[key], current[nested])
+        self.assertGreater(numeric_version("0.2.10"), numeric_version("0.2.9"))
+        self.assertEqual(numeric_version("1.0.0"), numeric_version("1"))
+        self.assertEqual(newest, self.build("0.2.10", "41", newest))
+
+    def test_same_version_build_replaces_but_preserves_older_versions(self):
+        previous = self.build("0.2.9", "40")
+        previous = self.build("0.2.10", "41", previous)
+        newest = self.build("0.2.10", "42", previous)
+        self.assertEqual([(v["version"], v["buildVersion"]) for v in newest["apps"][0]["versions"]],
+                         [("0.2.10", "42"), ("0.2.9", "40")])
+        with self.assertRaises(ValueError):
+            self.build("0.2.10", "39", newest)
+        with self.assertRaises(ValueError):
+            self.build("0.2.9", "43", newest)
+
+    def test_changed_permissions_do_not_mix_incompatible_old_manifests(self):
+        old = self.build("0.2.9", "40")
+        newest = self.build("0.2.10", "41", old, {"NSFaceIDUsageDescription": "Unlock the app"})
+        self.assertEqual(len(newest["apps"][0]["versions"]), 1)
+        self.assertEqual(newest["apps"][0]["version"], "0.2.10")
+
 
 if __name__ == "__main__":
     unittest.main()

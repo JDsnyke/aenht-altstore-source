@@ -157,16 +157,75 @@ def read_bundle_metadata(data):
         return version, build, min_os, dict(sorted(privacy.items())), sorted(entitlements)
 
 
-def build_source(release, asset, metadata, digest):
+def numeric_version(value):
+    """Compare marketing/build versions numerically, as RyukSign does."""
+    if not isinstance(value, str) or not re.fullmatch(r"\d+(?:\.\d+)*", value):
+        raise ValueError("Invalid numeric version: " + repr(value))
+    parts = [int(part) for part in value.split(".")]
+    while len(parts) > 1 and parts[-1] == 0:
+        parts.pop()
+    return tuple(parts)
+
+
+def merge_version_history(latest, permissions, previous):
+    """Keep one verified entry per marketing version, latest first.
+
+    Same-version rebuilds replace the old entry (which might have the same
+    mutable upstream asset URL). If app permissions change, old manifests stay
+    archived under their GitHub release; omit incompatible historical entries
+    from the current AltStore source.
+    """
+    if previous is None:
+        return [latest]
+    apps = previous.get("apps", [])
+    if len(apps) != 1 or apps[0].get("bundleIdentifier") != BUNDLE:
+        raise ValueError("Previous source has unexpected app identity")
+    app = apps[0]
+    versions = app.get("versions") or []
+    current = numeric_version(latest["version"])
+    current_build = numeric_version(latest["buildVersion"])
+    if versions:
+        prior = max(versions, key=lambda v: (
+            numeric_version(v["version"]), numeric_version(v["buildVersion"])))
+        prior_version = numeric_version(prior["version"])
+        if current < prior_version or (
+            current == prior_version and current_build < numeric_version(prior["buildVersion"])
+        ):
+            raise ValueError("Upstream version/build regressed; preserving existing source")
+    if app.get("appPermissions") != permissions:
+        return [latest]
+    history = {}
+    for old in versions:
+        key = numeric_version(old["version"])
+        if key >= current or old["downloadURL"] == latest["downloadURL"]:
+            continue
+        if key not in history or numeric_version(old["buildVersion"]) > numeric_version(history[key]["buildVersion"]):
+            history[key] = old
+    return [latest] + [history[key] for key in sorted(history, reverse=True)]
+
+
+def build_source(release, asset, metadata, digest, previous=None):
     version, build, min_os, privacy, entitlements = metadata
     if release["tag_name"].removeprefix("v") != version:
         raise ValueError("Release tag does not match IPA marketing version")
+    latest = {
+        "version": version,
+        "buildVersion": build,
+        "date": release["published_at"],
+        "downloadURL": asset["browser_download_url"],
+        "size": asset["size"],
+        "sha256": digest,
+        "minOSVersion": min_os,
+        "localizedDescription": "Official stable AENHT " + version + " release.",
+    }
+    permissions = {"entitlements": entitlements, "privacy": privacy}
+    versions = merge_version_history(latest, permissions, previous)
     return {
         "name": "AENHT (Unofficial)",
         "identifier": "io.github.jdsnyke.aenht-source",
         "sourceURL": SOURCE_URL,
         "subtitle": "Tracks official stable releases",
-        "description": "An independently maintained AltStore Classic source. IPA files are downloaded directly from the original AENHT GitHub releases. For adults only.",
+        "description": "An independently maintained RyukSign and AltStore Classic source. IPA files are downloaded directly from the original AENHT GitHub releases. For adults only.",
         "iconURL": ICON_URL,
         "website": "https://github.com/" + REPO,
         "nsfw": True,
@@ -177,17 +236,17 @@ def build_source(release, asset, metadata, digest):
             "localizedDescription": "Native iOS and iPadOS reader. Unofficial source; for adults aged 18 and over only.",
             "iconURL": ICON_URL,
             "category": "entertainment",
-            "versions": [{
-                "version": version,
-                "buildVersion": build,
-                "date": release["published_at"],
-                "downloadURL": asset["browser_download_url"],
-                "size": asset["size"],
-                "sha256": digest,
-                "minOSVersion": min_os,
-                "localizedDescription": "Official stable AENHT " + version + " release.",
-            }],
-            "appPermissions": {"entitlements": entitlements, "privacy": privacy},
+            # RyukSign's own official app-repo.json exposes these legacy fields
+            # as well as versions[]. Keep both representations synchronized.
+            "version": latest["version"],
+            "buildVersion": latest["buildVersion"],
+            "versionDate": latest["date"],
+            "versionDescription": latest["localizedDescription"],
+            "downloadURL": latest["downloadURL"],
+            "size": latest["size"],
+            "minOSVersion": latest["minOSVersion"],
+            "versions": versions,
+            "appPermissions": permissions,
         }],
         "news": [],
     }
@@ -198,8 +257,9 @@ def main():
     tag, asset = choose_asset(release)
     ipa, digest = download_verified(asset)
     metadata = read_bundle_metadata(ipa)
-    source = build_source(release, asset, metadata, digest)
     target = Path("source.json")
+    previous = json.loads(target.read_text(encoding="utf-8")) if target.exists() else None
+    source = build_source(release, asset, metadata, digest, previous)
     tmp = target.with_suffix(".json.tmp")
     tmp.write_text(json.dumps(source, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     tmp.replace(target)
